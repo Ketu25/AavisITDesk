@@ -16,6 +16,7 @@ every new ticket.
 ## Getting it running
 
 ```bash
+nvm install   # Node 24, from .nvmrc; skip if `node -v` already says v24
 npm install
 npm run dev
 ```
@@ -128,7 +129,9 @@ npm run preview   # build and run the Worker locally
 npm run deploy    # build and deploy
 ```
 
-Wrangler needs **Node 22+** locally. Cloudflare's build image already uses 24.
+The project is pinned to **Node 24**: `.nvmrc` sets it for nvm and for
+Cloudflare's builds, and `engines` in `package.json` makes npm warn on any
+other version. Change both together.
 
 ### Cloudflare Workers Builds settings
 
@@ -171,10 +174,9 @@ opennextjs-cloudflare build`; a bare `next build` is the broken case.
 once. (Setting the deploy command to `npm run deploy` also works, but then Next
 is built twice per deploy for no benefit.)
 
-> **Node 22+ is required locally.** The build fails on older runtimes with
+> **Use Node 24 locally.** The build fails on much older runtimes with
 > `SyntaxError: Invalid regular expression flags` from the ESM loader, which
-> names no file and does not look like a version problem. Cloudflare's build
-> image already uses Node 24.
+> names no file and does not look like a version problem.
 
 ### Worker name
 
