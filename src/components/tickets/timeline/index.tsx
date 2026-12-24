@@ -7,16 +7,14 @@ import { DayDivider } from "./day-divider";
 import { EventNode } from "./event-node";
 import { MessageBubble } from "./message-bubble";
 import { HIDDEN_EVENTS } from "./describe-event";
+import { useReaderTimeZone } from "@/components/ui/use-reader-clock";
+import { dayIn, type Clock } from "@/lib/timezone";
 import type { CommentWithAuthor, Entry, EventWithActor } from "./types";
 
 export type { CommentWithAuthor, EventWithActor } from "./types";
 
 /** Messages this close together from one author read as a single turn. */
 const GROUP_WINDOW_MS = 5 * 60_000;
-
-function sameDay(a: string, b: string) {
-  return new Date(a).toDateString() === new Date(b).toDateString();
-}
 
 /**
  * The ticket as one vertical record.
@@ -32,12 +30,20 @@ export function TicketTimeline({
   events,
   viewerId,
   names,
+  clock,
 }: {
   comments: CommentWithAuthor[];
   events: EventWithActor[];
   viewerId: string;
   names: Map<string, string>;
+  /** What the server rendered with. */
+  clock: Clock;
 }) {
+  // Where one day ends and the next begins is the reader's midnight, not the
+  // server's, so the dividers themselves depend on the zone.
+  const timeZone = useReaderTimeZone(clock);
+  const dayOf = useMemo(() => dayIn(timeZone), [timeZone]);
+
   const entries = useMemo<Entry[]>(
     () =>
       [
@@ -58,7 +64,7 @@ export function TicketTimeline({
         <AnimatePresence initial={false}>
           {entries.map((entry, index) => {
             const previous = entries[index - 1];
-            const needsDivider = !previous || !sameDay(previous.at, entry.at);
+            const needsDivider = !previous || dayOf(previous.at) !== dayOf(entry.at);
 
             // Grouping only applies to an unbroken run from the same author.
             const grouped =
@@ -71,7 +77,9 @@ export function TicketTimeline({
 
             return (
               <Fragment key={`${entry.kind}-${entry.kind === "comment" ? entry.comment.id : entry.event.id}`}>
-                {needsDivider && <DayDivider at={entry.at} className={index === 0 ? "" : "pt-4"} />}
+                {needsDivider && (
+                  <DayDivider at={entry.at} clock={clock} className={index === 0 ? "" : "pt-4"} />
+                )}
                 {entry.kind === "comment" ? (
                   <MessageBubble
                     comment={entry.comment}

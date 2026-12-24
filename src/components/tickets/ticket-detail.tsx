@@ -27,6 +27,7 @@ import {
 import { api, ApiClientError } from "@/lib/api";
 import { AGENT_NEXT_STATUS, PRIORITY_META, STATUS_META } from "@/lib/constants";
 import { indexRules } from "@/lib/sla";
+import type { Clock } from "@/lib/timezone";
 import { TICKET_PRIORITIES, type SlaRule, type TicketPriority, type TicketStatus } from "@/lib/database.types";
 import type { TicketRowData } from "./ticket-row";
 
@@ -45,6 +46,7 @@ export function TicketDetail({
   rules,
   agents,
   viewer,
+  clock,
 }: {
   ticket: TicketRowData;
   comments: CommentWithAuthor[];
@@ -52,6 +54,7 @@ export function TicketDetail({
   rules: SlaRule[];
   agents: Agent[];
   viewer: { id: string; isAgent: boolean; isOwner: boolean };
+  clock: Clock;
 }) {
   const router = useRouter();
   const { push } = useToast();
@@ -217,6 +220,7 @@ export function TicketDetail({
                 events={events}
                 viewerId={viewer.id}
                 names={names}
+                clock={clock}
               />
             </div>
 

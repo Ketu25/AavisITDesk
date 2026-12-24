@@ -418,9 +418,9 @@ export function QrLabelsStudio({
               const isError = Boolean(entry.groupError ?? entry.locationError ?? entry.copiesError);
 
               return (
-                <li key={row.id} className="rounded-[12px] border border-line bg-surface-sunk/40 p-3">
-                  <div className="grid grid-cols-[minmax(0,1fr)_auto] items-end gap-2.5 sm:grid-cols-[minmax(0,10.5rem)_minmax(0,1fr)_auto_auto]">
-                    <div className="col-span-2 min-w-0 space-y-1 sm:col-span-1">
+                <li key={row.id} className="@container rounded-[12px] border border-line bg-surface-sunk/40 p-3">
+                  <div className="grid grid-cols-[minmax(0,1fr)_auto] items-end gap-2.5 @lg:grid-cols-[minmax(0,10.5rem)_minmax(0,1fr)_auto_auto]">
+                    <div className="col-span-2 min-w-0 space-y-1 @lg:col-span-1">
                       <label htmlFor={groupId} className="block text-[0.6875rem] font-medium text-ink-faint">
                         Group
                       </label>
@@ -439,7 +439,7 @@ export function QrLabelsStudio({
                       </Select>
                     </div>
 
-                    <div className="col-span-2 min-w-0 space-y-1 sm:col-span-1">
+                    <div className="col-span-2 min-w-0 space-y-1 @lg:col-span-1">
                       <label htmlFor={whereId} className="block text-[0.6875rem] font-medium text-ink-faint">
                         Where it goes <span className="font-normal">(optional)</span>
                       </label>
@@ -549,81 +549,85 @@ export function QrLabelsStudio({
           <h2 id={`${id}-sheet`} className="eyebrow">
             Sheet
           </h2>
-          <div className="mt-3 grid gap-x-8 gap-y-5 sm:grid-cols-[auto_minmax(0,1fr)]">
-            <div className="min-w-0">
-              <p id={`${id}-spots`} className="text-[0.8125rem] font-medium text-ink">
-                Where on the sheet
-              </p>
-              <p className="mt-0.5 max-w-[16rem] text-xs leading-relaxed text-ink-faint">
-                Click the spots to print on — any you like, on a fresh sheet or a used one. Labels fill
-                them top to bottom, in the order listed.
-              </p>
-              <SpotPicker
-                picked={picked}
-                placed={firstSheet}
-                onToggle={toggleSpot}
-                labelledBy={`${id}-spots`}
-                describedBy={`${id}-spots-status`}
-              />
-              <p
-                id={`${id}-spots-status`}
-                aria-live="polite"
-                className="mt-2.5 max-w-[16rem] text-xs leading-relaxed text-ink-muted"
-              >
-                {describePlacement({
-                  total: labels.length,
-                  picked: picked.length,
-                  onFirst: onFirstSheet,
-                  laterSheets: Math.max(sheets.length - 1, 0),
-                })}
-              </p>
-              {picked.length > 0 && (
-                <Button type="button" size="sm" variant="ghost" onClick={() => setPicked([])} className="-ml-2.5 mt-1">
-                  Fill from spot 1 instead
-                </Button>
-              )}
-            </div>
-
-            <div className="space-y-5">
-              <label className="flex cursor-pointer items-start gap-2 rounded-lg border border-line bg-surface-sunk p-3">
-                <input
-                  type="checkbox"
-                  checked={outline}
-                  onChange={(event) => setOutline(event.target.checked)}
-                  className="mt-0.5 size-3.5 accent-[var(--accent)]"
-                />
-                <span className="min-w-0">
-                  <span className="block text-[0.8125rem] font-medium text-ink">Outline every label</span>
-                  <span className="mt-0.5 block text-xs leading-relaxed text-ink-faint">
-                    For a test on plain paper: hold it behind a label sheet against the light to see that
-                    it lines up. Turn it off for the real thing.
-                  </span>
-                </span>
-              </label>
-
-              <fieldset>
-                <legend className="text-[0.8125rem] font-medium text-ink">Printer alignment</legend>
-                <p className="mt-0.5 text-xs leading-relaxed text-ink-faint">
-                  Only if a test print lands off the labels. Remembered in this browser.
+          {/* Sized by this card, not the screen: beside the preview it is far
+              narrower than the window, and the alignment buttons do not shrink. */}
+          <div className="@container mt-3">
+            <div className="grid gap-x-8 gap-y-5 @[34rem]:grid-cols-[auto_minmax(0,1fr)]">
+              <div className="min-w-0">
+                <p id={`${id}-spots`} className="text-[0.8125rem] font-medium text-ink">
+                  Where on the sheet
                 </p>
-                <div className="mt-2.5 flex flex-wrap items-center gap-x-5 gap-y-2.5">
-                  <Nudge
-                    axis="x"
-                    value={offset.x}
-                    onChange={(x) => nudge({ ...offset, x })}
+                <p className="mt-0.5 max-w-[16rem] text-xs leading-relaxed text-ink-faint">
+                  Click the spots to print on — any you like, on a fresh sheet or a used one. Labels fill
+                  them top to bottom, in the order listed.
+                </p>
+                <SpotPicker
+                  picked={picked}
+                  placed={firstSheet}
+                  onToggle={toggleSpot}
+                  labelledBy={`${id}-spots`}
+                  describedBy={`${id}-spots-status`}
+                />
+                <p
+                  id={`${id}-spots-status`}
+                  aria-live="polite"
+                  className="mt-2.5 max-w-[16rem] text-xs leading-relaxed text-ink-muted"
+                >
+                  {describePlacement({
+                    total: labels.length,
+                    picked: picked.length,
+                    onFirst: onFirstSheet,
+                    laterSheets: Math.max(sheets.length - 1, 0),
+                  })}
+                </p>
+                {picked.length > 0 && (
+                  <Button type="button" size="sm" variant="ghost" onClick={() => setPicked([])} className="-ml-2.5 mt-1">
+                    Fill from spot 1 instead
+                  </Button>
+                )}
+              </div>
+
+              <div className="space-y-5">
+                <label className="flex cursor-pointer items-start gap-2 rounded-lg border border-line bg-surface-sunk p-3">
+                  <input
+                    type="checkbox"
+                    checked={outline}
+                    onChange={(event) => setOutline(event.target.checked)}
+                    className="mt-0.5 size-3.5 accent-[var(--accent)]"
                   />
-                  <Nudge
-                    axis="y"
-                    value={offset.y}
-                    onChange={(y) => nudge({ ...offset, y })}
-                  />
-                  {(offset.x !== 0 || offset.y !== 0) && (
-                    <Button type="button" size="sm" variant="ghost" onClick={() => nudge(NO_OFFSET)}>
-                      Reset
-                    </Button>
-                  )}
-                </div>
-              </fieldset>
+                  <span className="min-w-0">
+                    <span className="block text-[0.8125rem] font-medium text-ink">Outline every label</span>
+                    <span className="mt-0.5 block text-xs leading-relaxed text-ink-faint">
+                      For a test on plain paper: hold it behind a label sheet against the light to see that
+                      it lines up. Turn it off for the real thing.
+                    </span>
+                  </span>
+                </label>
+
+                <fieldset>
+                  <legend className="text-[0.8125rem] font-medium text-ink">Printer alignment</legend>
+                  <p className="mt-0.5 text-xs leading-relaxed text-ink-faint">
+                    Only if a test print lands off the labels. Remembered in this browser.
+                  </p>
+                  <div className="mt-2.5 flex flex-wrap items-center gap-x-5 gap-y-2.5">
+                    <Nudge
+                      axis="x"
+                      value={offset.x}
+                      onChange={(x) => nudge({ ...offset, x })}
+                    />
+                    <Nudge
+                      axis="y"
+                      value={offset.y}
+                      onChange={(y) => nudge({ ...offset, y })}
+                    />
+                    {(offset.x !== 0 || offset.y !== 0) && (
+                      <Button type="button" size="sm" variant="ghost" onClick={() => nudge(NO_OFFSET)}>
+                        Reset
+                      </Button>
+                    )}
+                  </div>
+                </fieldset>
+              </div>
             </div>
           </div>
         </section>
