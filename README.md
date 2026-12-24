@@ -582,7 +582,7 @@ enforces it.
 
 | Table | Purpose |
 |---|---|
-| `departments` | Admin-managed list. Never hardcoded. |
+| `departments` | Admin-managed list, in the order admins drag it into. Never hardcoded. |
 | `profiles` | One row per auth user: role, status, department, invite/activation timestamps |
 | `app_settings` | Singleton: allow-list, notification targets, assignment strategy, escalation |
 | `email_allowlist` | Individual address exceptions to the domain allow-list |

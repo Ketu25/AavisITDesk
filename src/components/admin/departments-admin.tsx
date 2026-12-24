@@ -1,8 +1,8 @@
 "use client";
 
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { useRouter } from "next/navigation";
-import { motion } from "motion/react";
+import { AnimatePresence, Reorder, useDragControls } from "motion/react";
 import { Avatar } from "@/components/ui/avatar";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -16,6 +16,8 @@ import { transition } from "@/lib/motion";
 import { cn } from "@/lib/utils";
 import type { Department } from "@/lib/database.types";
 import { StaggerChildren } from "@/components/motion";
+import { DragHandle, MoveButton, type ArrowKey } from "./order-controls";
+import { useSavedOrder } from "./use-saved-order";
 
 export type DepartmentMember = { id: string; full_name: string };
 
@@ -43,6 +45,35 @@ export function DepartmentsAdmin({
   const [newName, setNewName] = useState("");
   const [editing, setEditing] = useState<string | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
+  const grid = useRef<HTMLDivElement>(null);
+
+  const [announcement, setAnnouncement] = useState("");
+
+  const byId = new Map(departments.map((department) => [department.id, department]));
+  const order = useSavedOrder(
+    departments.map((department) => department.id),
+    departments.map((department) => `${department.id}:${department.sort_order}`).join("|"),
+    (ids) => api("/api/admin/departments/order", { method: "PUT", json: { ids } }),
+  );
+  const ordered = order.orderIds
+    .map((id) => byId.get(id))
+    .filter((department) => department !== undefined);
+
+  /** Says where a move landed. False when nothing moved. */
+  function announce(department: Department, ids: string[] | null) {
+    if (!ids) return false;
+    setAnnouncement(
+      `${department.name} moved to position ${ids.indexOf(department.id) + 1} of ${ids.length}.`,
+    );
+    return true;
+  }
+
+  /** Cards per row right now, so ↑ and ↓ on a handle move a card a whole row. */
+  function columns() {
+    if (!grid.current) return 1;
+    const template = getComputedStyle(grid.current).gridTemplateColumns;
+    return template === "none" ? 1 : template.split(" ").length;
+  }
 
   async function act(key: string, run: () => Promise<unknown>, success: string) {
     setBusy(key);
@@ -72,11 +103,11 @@ export function DepartmentsAdmin({
             async () => {
               await api("/api/admin/departments", {
                 method: "POST",
-                json: { name: newName.trim(), sort_order: (departments.length + 1) * 10 },
+                json: { name: newName.trim() },
               });
               setNewName("");
             },
-            "Department added",
+            "Department added at the end — move it where it belongs",
           );
         }}
         className="card flex gap-2 p-2.5"
@@ -107,26 +138,53 @@ export function DepartmentsAdmin({
           />
         </div>
       ) : (
-        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-          {departments.map((department, index) => (
-            <DepartmentCard
-              key={department.id}
-              department={department}
-              use={usage[department.id] ?? EMPTY}
-              index={index}
-              busy={busy}
-              editing={editing === department.id}
-              onEdit={() => setEditing(department.id)}
-              onEditDone={() => setEditing(null)}
-              onAct={act}
-            />
-          ))}
+        <div>
+          <p className="sr-only" aria-live="polite">
+            {announcement}
+          </p>
+          {/* Wraps across rows, so motion reorders on both axes: a card can be
+              dragged to a slot beside, above or below it.
+
+              Three across waits for xl: the sidebar arrives at lg and takes
+              15.5rem, which left a third column too narrow for the handle,
+              the position and a name to share a line. */}
+          <Reorder.Group
+            as="div"
+            ref={grid}
+            values={order.orderIds}
+            onReorder={order.reorder}
+            className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3"
+          >
+            <AnimatePresence initial={false}>
+              {ordered.map((department, index) => (
+                <DepartmentCard
+                  key={department.id}
+                  department={department}
+                  use={usage[department.id] ?? EMPTY}
+                  position={index + 1}
+                  total={ordered.length}
+                  busy={busy}
+                  editing={editing === department.id}
+                  onEdit={() => setEditing(department.id)}
+                  onEditDone={() => setEditing(null)}
+                  onAct={act}
+                  onMove={(delta) => announce(department, order.move(department.id, delta))}
+                  columns={columns}
+                  dragging={order.draggingId === department.id}
+                  onDragStart={() => order.dragStart(department.id)}
+                  onDragEnd={() => announce(department, order.dragEnd())}
+                />
+              ))}
+            </AnimatePresence>
+          </Reorder.Group>
         </div>
       )}
 
       <p className="text-[0.75rem] leading-relaxed text-ink-faint">
-        A retired department disappears from new-ticket routing and from the invite form, but every
-        existing ticket keeps its tag so reporting stays accurate.
+        Departments are offered in this order wherever one is picked — drag a card by its handle,
+        or use the arrows, to change it. A retired department disappears from new-ticket routing
+        and from the invite form, but keeps its place, and every existing ticket keeps its tag so
+        reporting stays accurate.
       </p>
     </StaggerChildren>
   );
@@ -135,23 +193,46 @@ export function DepartmentsAdmin({
 function DepartmentCard({
   department,
   use,
-  index,
+  position,
+  total,
   busy,
   editing,
   onEdit,
   onEditDone,
   onAct,
+  onMove,
+  columns,
+  dragging,
+  onDragStart,
+  onDragEnd,
 }: {
   department: Department;
   use: DepartmentUsage;
-  index: number;
+  position: number;
+  total: number;
   busy: string | null;
   editing: boolean;
   onEdit: () => void;
   onEditDone: () => void;
   onAct: (key: string, run: () => Promise<unknown>, success: string) => Promise<void>;
+  onMove: (delta: number) => boolean;
+  columns: () => number;
+  dragging: boolean;
+  onDragStart: () => void;
+  onDragEnd: () => void;
 }) {
   const [draft, setDraft] = useState(department.name);
+  const controls = useDragControls();
+  const isFirst = position === 1;
+  const isLast = position === total;
+
+  // ← and → step through the order; ↑ and ↓ jump a row, which is one step
+  // when the grid has collapsed to a single column.
+  function onArrow(key: ArrowKey) {
+    const row = columns();
+    const delta = { ArrowLeft: -1, ArrowRight: 1, ArrowUp: -row, ArrowDown: row }[key];
+    return onMove(delta);
+  }
 
   const inUse = use.people > 0 || use.tickets > 0;
   const retired = !department.is_active;
@@ -186,11 +267,30 @@ function DepartmentCard({
   ];
 
   return (
-    <motion.div
+    <Reorder.Item
+      as="div"
+      value={department.id}
+      dragListener={false}
+      dragControls={controls}
+      layout="position"
+      onDragStart={onDragStart}
+      onDragEnd={onDragEnd}
       initial={{ opacity: 0, y: 6 }}
-      animate={{ opacity: 1, y: 0 }}
-      transition={{ ...transition.fast, delay: Math.min(index, 8) * 0.03 }}
-      className="card group relative flex flex-col overflow-hidden"
+      // The stagger belongs to the entrance alone; set on the item it would
+      // also hold back every layout move while a card is being dragged.
+      animate={{
+        opacity: 1,
+        y: 0,
+        transition: { ...transition.fast, delay: Math.min(position - 1, 8) * 0.03 },
+      }}
+      exit={{ opacity: 0, transition: transition.fast }}
+      whileDrag={{ scale: 1.01, boxShadow: "var(--shadow-lg)" }}
+      className={cn(
+        "card group relative flex flex-col overflow-hidden",
+        // Cards are see-through in dark mode, which on the one being carried
+        // leaves two cards' text on top of each other.
+        dragging && "bg-canvas-raised",
+      )}
     >
       {/*
         Hover shading, not a moving glyph.
@@ -222,6 +322,12 @@ function DepartmentCard({
 
       <div className="relative flex flex-1 flex-col gap-3 p-4">
         <div className="flex items-start justify-between gap-2">
+          <DragHandle
+            label={`Reorder ${department.name}, position ${position} of ${total}. Drag, or press the arrow keys.`}
+            controls={controls}
+            onArrow={onArrow}
+            className="-ml-1.5 mt-0.5"
+          />
           {editing ? (
             <form
             onSubmit={(event) => {
@@ -259,7 +365,12 @@ function DepartmentCard({
               </Button>
             </form>
           ) : (
-            <h3 className="min-w-0 flex-1 truncate text-[0.9375rem] font-semibold tracking-tight text-ink">
+            // Wraps rather than truncates: with the handle and the position
+            // beside it, a name like "Information Technology" no longer fits
+            // one line of a phone or a three-up card, and a clipped name is
+            // the one thing on the card an admin needs to read in full.
+            <h3 className="min-w-0 flex-1 break-words pt-[5px] text-[0.9375rem] font-semibold tracking-tight text-ink">
+              <span className="tabular mr-1.5 font-normal text-ink-faint">{position}.</span>
               {department.name}
             </h3>
           )}
@@ -305,26 +416,50 @@ function DepartmentCard({
         )}
       </div>
 
-      <div className="border-t border-line px-4 py-2.5">
-        <Switch
-          label={department.is_active ? "Active" : "Retired"}
-          hint={department.is_active ? "Offered on new tickets" : "Hidden from new tickets"}
-          checked={department.is_active}
-          disabled={busy === `toggle-${department.id}`}
-          onChange={(value) =>
-            onAct(
-              `toggle-${department.id}`,
-              () =>
-                api(`/api/admin/departments/${department.id}`, {
-                  method: "PATCH",
-                  json: { is_active: value },
-                }),
-              value ? "Department reactivated" : "Department retired",
-            )
-          }
-        />
+      <div className="flex items-center gap-3 border-t border-line px-4 py-2.5">
+        <div className="min-w-0 flex-1">
+          <Switch
+            label={department.is_active ? "Active" : "Retired"}
+            hint={department.is_active ? "Offered on new tickets" : "Hidden from new tickets"}
+            checked={department.is_active}
+            disabled={busy === `toggle-${department.id}`}
+            onChange={(value) =>
+              onAct(
+                `toggle-${department.id}`,
+                () =>
+                  api(`/api/admin/departments/${department.id}`, {
+                    method: "PATCH",
+                    json: { is_active: value },
+                  }),
+                value ? "Department reactivated" : "Department retired",
+              )
+            }
+          />
+        </div>
+        {/* Earlier and later follow the reading order, which runs across the
+            grid on wider screens and straight down on a phone — so the arrows
+            point the way the card will actually travel. Lined up with the
+            toggle rather than centred on the label and hint beneath it. */}
+        <div className="-mr-1.5 -mt-[3px] flex flex-none items-center gap-0.5 self-start border-l border-line pl-2">
+          <MoveButton
+            label={`Move ${department.name} earlier`}
+            disabled={isFirst}
+            onClick={() => onMove(-1)}
+          >
+            <Icons.chevronUp className="size-4 sm:hidden" />
+            <Icons.chevronLeft className="hidden size-4 sm:block" />
+          </MoveButton>
+          <MoveButton
+            label={`Move ${department.name} later`}
+            disabled={isLast}
+            onClick={() => onMove(1)}
+          >
+            <Icons.chevronDown className="size-4 sm:hidden" />
+            <Icons.chevronRight className="hidden size-4 sm:block" />
+          </MoveButton>
+        </div>
       </div>
-    </motion.div>
+    </Reorder.Item>
   );
 }
 

@@ -62,6 +62,14 @@ export const departmentSchema = z.object({
   sort_order: z.number().int().optional(),
 });
 
+/** The whole department list, top to bottom — never a partial move. */
+export const departmentOrderSchema = z.object({
+  ids: z
+    .array(z.string().uuid())
+    .max(500)
+    .refine((ids) => new Set(ids).size === ids.length, "Each department can appear only once."),
+});
+
 export const slaRuleSchema = z.object({
   priority: z.enum(TICKET_PRIORITIES),
   duration_minutes: z.number().int().min(1).max(SLA_MAX_MINUTES),

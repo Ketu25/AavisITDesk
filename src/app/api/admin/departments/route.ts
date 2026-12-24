@@ -10,9 +10,26 @@ export async function POST(request: NextRequest) {
     const body = departmentSchema.parse(await request.json());
 
     const supabase = await createClient();
+
+    // A new department goes to the end of the list; the admin drags it into
+    // place from there. Taken from the highest number in use rather than the
+    // count of departments, which collides with an existing one once one is
+    // deleted.
+    let sortOrder = body.sort_order;
+    if (sortOrder === undefined) {
+      const { data: last, error: lastError } = await supabase
+        .from("departments")
+        .select("sort_order")
+        .order("sort_order", { ascending: false })
+        .limit(1)
+        .maybeSingle();
+      if (lastError) throwDbError(lastError, "That department could not be created.");
+      sortOrder = (last?.sort_order ?? 0) + 10;
+    }
+
     const { data, error } = await supabase
       .from("departments")
-      .insert({ name: body.name, sort_order: body.sort_order ?? 999 })
+      .insert({ name: body.name, sort_order: sortOrder })
       .select("*")
       .single();
 

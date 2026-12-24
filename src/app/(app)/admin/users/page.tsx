@@ -13,7 +13,12 @@ export default async function AdminUsersPage() {
 
   const [{ data: users }, { data: departments }, { data: settings }] = await Promise.all([
     supabase.from("profiles").select("*").order("full_name"),
-    supabase.from("departments").select("id, name").eq("is_active", true).order("sort_order"),
+    supabase
+      .from("departments")
+      .select("id, name")
+      .eq("is_active", true)
+      .order("sort_order")
+      .order("name"),
     supabase.from("app_settings").select("invite_expiry_hours, allowed_email_domains").maybeSingle(),
   ]);
 

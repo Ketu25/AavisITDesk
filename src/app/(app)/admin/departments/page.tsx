@@ -16,7 +16,8 @@ export default async function AdminDepartmentsPage() {
   const { data: departments } = await supabase
     .from("departments")
     .select("*")
-    .order("sort_order");
+    .order("sort_order")
+    .order("name");
 
   // Usage counts decide whether a department can be removed or only retired.
   // Names come along so each card can show who is actually in the department
