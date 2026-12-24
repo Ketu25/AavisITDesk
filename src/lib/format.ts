@@ -1,3 +1,5 @@
+import type { Clock } from "./timezone";
+
 const UNITS: [limit: number, divisor: number, unit: Intl.RelativeTimeFormatUnit][] = [
   [60, 1, "second"],
   [3600, 60, "minute"],
@@ -21,16 +23,28 @@ export function relativeTime(value: string | Date | null | undefined, now: numbe
   return date.toLocaleDateString();
 }
 
-export function absoluteTime(value: string | Date | null | undefined) {
+/**
+ * "Nov 23, 10:30 PM". Without a clock it is this machine's own time, which is
+ * only right in the browser: anything server-rendered has to pass one.
+ */
+export function absoluteTime(value: string | Date | null | undefined, clock?: Clock) {
   if (!value) return "—";
   const date = typeof value === "string" ? new Date(value) : value;
-  return date.toLocaleString(undefined, {
-    month: "short",
-    day: "numeric",
-    year: date.getFullYear() === new Date().getFullYear() ? undefined : "numeric",
-    hour: "numeric",
-    minute: "2-digit",
-  });
+  const timeZone = clock?.timeZone;
+  const year = new Intl.DateTimeFormat("en-US", { timeZone, year: "numeric" });
+  return (
+    date
+      .toLocaleString(clock?.locale, {
+        timeZone,
+        month: "short",
+        day: "numeric",
+        year: year.format(date) === year.format(clock?.now ?? Date.now()) ? undefined : "numeric",
+        hour: "numeric",
+        minute: "2-digit",
+      })
+      // Engines disagree on the space before "PM": some write a narrow one.
+      .replace(/\u202f/g, " ")
+  );
 }
 
 /**

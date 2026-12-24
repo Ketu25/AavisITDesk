@@ -48,3 +48,50 @@ export function dayPart(hour: number): DayPart {
   if (hour < 18) return "afternoon";
   return "evening";
 }
+
+/**
+ * What a date is written against. The server sends the one it rendered with,
+ * so the browser can draw the same words first and only then use its own.
+ */
+export type Clock = {
+  now: number;
+  timeZone: string;
+  /** Undefined is the reader's own. */
+  locale?: string;
+};
+
+/** Which calendar day a moment falls on in `timeZone`, as `2026-11-23`. */
+export function dayIn(timeZone: string) {
+  const format = new Intl.DateTimeFormat("en-US", {
+    timeZone,
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  });
+  return (at: string | number) => {
+    const parts = format.formatToParts(new Date(at));
+    const part = (type: string) => parts.find((p) => p.type === type)?.value;
+    return `${part("year")}-${part("month")}-${part("day")}`;
+  };
+}
+
+/** "Today", "Yesterday", then "Mon, Nov 23", with the year once it is not this one. */
+export function dayLabel(at: string, { now, timeZone, locale }: Clock) {
+  const dayOf = dayIn(timeZone);
+  const day = dayOf(at);
+  const today = dayOf(now);
+  if (day === today) return "Today";
+
+  // Stepped back on the calendar rather than by 24 hours, which on the day the
+  // clocks change can land on the wrong date.
+  const yesterday = new Date(Date.parse(`${today}T00:00:00Z`) - 86_400_000);
+  if (day === yesterday.toISOString().slice(0, 10)) return "Yesterday";
+
+  return new Date(at).toLocaleDateString(locale, {
+    timeZone,
+    weekday: "short",
+    day: "numeric",
+    month: "short",
+    year: day.slice(0, 4) === today.slice(0, 4) ? undefined : "numeric",
+  });
+}

@@ -7,19 +7,22 @@ import { clearAllDrafts } from "@/components/tickets/new-ticket";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Field, Input } from "@/components/ui/field";
+import { LocalTime } from "@/components/ui/local-time";
 import { useToast } from "@/components/ui/toast";
 import { createClient } from "@/lib/supabase/client";
 import { ROLE_META } from "@/lib/constants";
-import { absoluteTime } from "@/lib/format";
 import type { Profile } from "@/lib/database.types";
+import type { Clock } from "@/lib/timezone";
 import { StaggerChildren } from "@/components/motion";
 
 export function ProfileView({
   profile,
   departmentName,
+  clock,
 }: {
   profile: Profile;
   departmentName: string | null;
+  clock: Clock;
 }) {
   const router = useRouter();
   const { push } = useToast();
@@ -120,7 +123,7 @@ export function ProfileView({
           <div>
             <p className="text-[0.875rem] font-medium text-ink">Sign out</p>
             <p className="mt-0.5 text-[0.8125rem] text-ink-muted">
-              Active since {absoluteTime(profile.activated_at)}.
+              Active since <LocalTime value={profile.activated_at} clock={clock} />.
             </p>
           </div>
           {/* A draft is personal; it does not outlive the session it was written in. */}

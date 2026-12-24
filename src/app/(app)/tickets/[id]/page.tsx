@@ -4,6 +4,7 @@ import { requireUser } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
 import { TicketDetail } from "@/components/tickets/ticket-detail";
 import { TICKET_SELECT } from "@/lib/queries";
+import { serverClock } from "@/lib/server-clock";
 import type { TicketRowData } from "@/components/tickets/ticket-row";
 
 export async function generateMetadata({
@@ -77,6 +78,7 @@ export default async function TicketPage({ params }: { params: Promise<{ id: str
         isAgent: ctx.isAgent,
         isOwner: ticket.created_by === ctx.userId,
       }}
+      clock={await serverClock()}
     />
   );
 }
