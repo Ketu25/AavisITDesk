@@ -24,7 +24,7 @@ export default async function QueuePage({
         .select(TICKET_SELECT)
         .order("created_at", { ascending: false })
         .limit(500),
-      supabase.from("departments").select("id, name").order("sort_order"),
+      supabase.from("departments").select("id, name").order("sort_order").order("name"),
       supabase
         .from("profiles")
         .select("id, full_name")

@@ -449,6 +449,7 @@ export type Database = {
       is_admin: { Args: never; Returns: boolean };
       is_agent: { Args: never; Returns: boolean };
       is_email_allowed: { Args: { p_email: string }; Returns: boolean };
+      reorder_departments: { Args: { p_ids: string[] }; Returns: undefined };
       report_summary: { Args: { p_from?: string; p_to?: string }; Returns: Json };
       reorder_routing_rules: { Args: { p_ids: string[] }; Returns: undefined };
       reorder_quick_ticket_groups: { Args: { p_ids: string[] }; Returns: undefined };

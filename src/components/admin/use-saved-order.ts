@@ -10,7 +10,8 @@ function sameOrder(a: readonly string[], b: readonly string[]) {
 }
 
 /**
- * An order the admin changes one step at a time, saved as a whole list.
+ * An order the admin changes a step at a time, or by dragging inside a motion
+ * `Reorder.Group`, saved as a whole list.
  *
  * A move shows at once and stays until the server's order catches up — the
  * page also refreshes for unrelated reasons, and snapping back to a stale
@@ -31,13 +32,19 @@ export function useSavedOrder(
   const [settledKey, setSettledKey] = useState<string | null>(null);
   const inFlight = useRef(false);
   const queued = useRef<string[] | null>(null);
+  const [draggingId, setDraggingId] = useState<string | null>(null);
+  const dragStartOrder = useRef<string[]>([]);
+  const latestOrder = useRef<string[]>([]);
 
   const known = new Set(serverIds);
   const orderIds = draft
     ? [...draft.filter((id) => known.has(id)), ...serverIds.filter((id) => !draft.includes(id))]
     : serverIds;
 
-  if (draft && !saving) {
+  // An item deleted mid-drag never gets its drop, so it stops counting.
+  const dragging = draggingId !== null && known.has(draggingId);
+
+  if (draft && !saving && !dragging) {
     if (sameOrder(draft, serverIds)) {
       setDraft(null);
       setSettledKey(null);
@@ -78,17 +85,38 @@ export function useSavedOrder(
     }
   }
 
-  /** Swaps `id` with its neighbour; returns the new order, or null at an end. */
-  function move(id: string, delta: -1 | 1) {
+  /** Moves `id` by `delta` places; returns the new order, or null past an end. */
+  function move(id: string, delta: number) {
     const ids = [...orderIds];
     const from = ids.indexOf(id);
     const to = from + delta;
-    if (from < 0 || to < 0 || to >= ids.length) return null;
-    [ids[from], ids[to]] = [ids[to], ids[from]];
+    if (from < 0 || delta === 0 || to < 0 || to >= ids.length) return null;
+    ids.splice(to, 0, ...ids.splice(from, 1));
     setDraft(ids);
     void persist(ids);
     return ids;
   }
 
-  return { orderIds, move };
+  /** `Reorder.Group`'s onReorder: follows the pointer. The drop is what saves. */
+  function reorder(ids: string[]) {
+    latestOrder.current = ids;
+    setDraft(ids);
+  }
+
+  function dragStart(id: string) {
+    dragStartOrder.current = orderIds;
+    latestOrder.current = orderIds;
+    setDraggingId(id);
+  }
+
+  /** Saves where it was dropped; returns the new order, or null if unmoved. */
+  function dragEnd() {
+    setDraggingId(null);
+    const ids = latestOrder.current;
+    if (sameOrder(ids, dragStartOrder.current)) return null;
+    void persist(ids);
+    return ids;
+  }
+
+  return { orderIds, draggingId, move, reorder, dragStart, dragEnd };
 }
