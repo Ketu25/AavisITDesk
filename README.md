@@ -595,8 +595,15 @@ enforces it.
 | `ticket_events` | Append-only audit trail, written by triggers only — no client insert policy exists |
 | `notification_log` | Delivery outcome per channel per ticket |
 
-Migrations are in `supabase/migrations/`, applied in filename order, and match
-what is live on the project.
+Migrations are in `supabase/migrations/`, applied in filename order. Each file
+carries the version it was recorded under on the live project, so the two
+histories line up: keep it that way by never editing or renaming one that has
+been applied. A change is always a new file.
+
+`supabase/config.jsonc` is for the Supabase CLI: a local copy of the database
+(`npx supabase start`, needs Docker) and deploying the Edge Function. It is not
+the production settings, which live in the dashboard — do not run
+`supabase config push`.
 
 ---
 

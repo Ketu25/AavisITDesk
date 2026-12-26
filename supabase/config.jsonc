@@ -1,0 +1,36 @@
+{
+  "$schema": "https://supabase.com/schemas/config/v1.json",
+
+  // Deliberately short. Everything left out takes the CLI's defaults, which
+  // are meant for a local stack: public sign-up on, localhost as the site URL.
+  //
+  // So never run `supabase config push`. It would send those defaults to
+  // production, whose settings live in the Supabase dashboard (see README).
+  // Deploying migrations and functions does not need it.
+  "project_id": "aavisitdesk",
+
+  "db": {
+    // Production's major version.
+    "major_version": 17,
+    "seed": {
+      // Starting data comes from the seed_configuration migration.
+      "enabled": false
+    }
+  },
+
+  "auth": {
+    // Accounts are created by admins only.
+    "enable_signup": false
+  },
+
+  "functions": {
+    "notify-new-ticket": {
+      // Called by a database trigger, which has no user token: the function
+      // checks a shared secret itself. A deploy without this line turns the
+      // check on and every Teams alert fails with a 401.
+      "verify_jwt": false,
+      "import_map": "./functions/notify-new-ticket/deno.json",
+      "entrypoint": "./functions/notify-new-ticket/index.ts"
+    }
+  }
+}

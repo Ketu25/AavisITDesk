@@ -1,13 +1,5 @@
--- GoTrue refuses to invite an address it considers already registered, and a
--- link scanner can get an address confirmed without anyone setting a password.
--- That combination leaves an account permanently un-invitable.
---
--- This clears the confirmation so a fresh invite can be issued, and is
--- deliberately narrow: it refuses outright if the holder has ever set a
--- password, so it can never be used to hijack a live account.
---
 -- auth.users.confirmed_at is GENERATED ALWAYS AS LEAST(email_confirmed_at,
--- phone_confirmed_at), so it must not be assigned; clearing email_confirmed_at
+-- phone_confirmed_at), so it cannot be assigned; clearing email_confirmed_at
 -- updates it on its own.
 create or replace function public.reset_invite_state(p_user_id uuid)
 returns boolean
