@@ -1,6 +1,6 @@
--- The 20260830202400 lock-down revoked EXECUTE on trigger functions by name,
+-- The 20260830201959 lock-down revoked EXECUTE on trigger functions by name,
 -- from a list written that day. `handle_auth_user_password_set()` was created
--- afterwards (20260830230000) and so was never in it — and a brand new
+-- afterwards (20260831003323) and so was never in it — and a brand new
 -- function is granted EXECUTE TO PUBLIC by default, which is how it ended up
 -- reachable by `anon` over /rest/v1/rpc. (`create or replace` preserves grants,
 -- which is why the functions that predate the lock-down stayed locked down.)

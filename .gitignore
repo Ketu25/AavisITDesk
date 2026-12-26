@@ -48,6 +48,10 @@ next-env.d.ts
 cloudflare-env.d.ts
 .dev.vars
 
+# supabase cli
+supabase/.temp/
+supabase/.branches/
+
 # local agent tooling (vendored skill definitions, not app code)
 .agents/
 .claude/skills/

@@ -86,10 +86,3 @@ begin
   return new;
 end;
 $$;
-
--- Backfill: accounts whose holder genuinely chose a password.
-update public.profiles p
-   set password_set_at = coalesce(p.password_set_at, u.created_at)
-  from auth.users u
- where u.id = p.id
-   and u.invited_at is null;
