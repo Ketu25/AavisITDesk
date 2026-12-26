@@ -73,13 +73,28 @@ if (existing.data) {
   process.exit(0);
 }
 
-const { error } = await supabase.auth.admin.inviteUserByEmail(email, {
+const { data, error } = await supabase.auth.admin.inviteUserByEmail(email, {
   redirectTo: `${site}/auth/callback?next=/invite`,
-  data: { full_name: name ?? email.split("@")[0], role: "admin" },
+  data: { full_name: name ?? email.split("@")[0] },
 });
 
 if (error) {
   console.error("Invite failed:", error.message);
+  process.exit(1);
+}
+
+// Every account starts as a plain user, so the promotion is its own step.
+const promoted = await supabase
+  .from("profiles")
+  .update({ role: "admin" })
+  .eq("id", data.user.id)
+  .select("id");
+
+if (promoted.error || promoted.data.length === 0) {
+  console.error(
+    `Invite sent to ${email}, but the account could not be made an administrator` +
+      `${promoted.error ? `: ${promoted.error.message}` : "."}\nRun this again to finish.`,
+  );
   process.exit(1);
 }
 

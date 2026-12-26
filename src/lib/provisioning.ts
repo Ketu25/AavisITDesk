@@ -84,18 +84,45 @@ export async function activeDepartmentIds() {
   return new Map((data ?? []).map((d) => [departmentKey(d.name), d.id]));
 }
 
+/**
+ * Gives a new account its role and department. The database starts every
+ * account as a plain user, so this is the only thing that makes one more than
+ * that — if it fails, the admin has to hear about it.
+ */
+async function assignProfile(
+  userId: string,
+  input: InviteInput,
+  invitedBy: string,
+  extra: { last_invite_sent_at?: string } = {},
+) {
+  const { data, error } = await createAdminClient()
+    .from("profiles")
+    .update({
+      full_name: input.full_name,
+      role: input.role,
+      department_id: input.department_id,
+      invited_by: invitedBy,
+      ...extra,
+    })
+    .eq("id", userId)
+    .select("id");
+
+  if (error || data.length === 0) {
+    throw new ApiError(
+      500,
+      `${input.email} was added, but only as a plain user with no department. ` +
+        "Set their role and department on the People page, then send them a new password or invite.",
+    );
+  }
+}
+
 export async function inviteUser(input: InviteInput, invitedBy: string) {
   await assertEmailAllowed(input.email);
 
   const admin = createAdminClient();
   const { data, error } = await admin.auth.admin.inviteUserByEmail(input.email, {
     redirectTo: INVITE_REDIRECT,
-    data: {
-      full_name: input.full_name,
-      role: input.role,
-      department_id: input.department_id ?? "",
-      invited_by: invitedBy,
-    },
+    data: { full_name: input.full_name },
   });
 
   if (error) {
@@ -109,19 +136,10 @@ export async function inviteUser(input: InviteInput, invitedBy: string) {
     throw new ApiError(error.status ?? 500, error.message);
   }
 
-  // The auth trigger creates the profile; make sure the metadata landed even
-  // if the invite was for a user row that already existed.
   if (data.user) {
-    await admin
-      .from("profiles")
-      .update({
-        full_name: input.full_name,
-        role: input.role,
-        department_id: input.department_id,
-        invited_by: invitedBy,
-        last_invite_sent_at: new Date().toISOString(),
-      })
-      .eq("id", data.user.id);
+    await assignProfile(data.user.id, input, invitedBy, {
+      last_invite_sent_at: new Date().toISOString(),
+    });
   }
 
   return data.user;
@@ -240,9 +258,6 @@ export async function createUserWithTempPassword(
     email_confirm: true,
     user_metadata: {
       full_name: input.full_name,
-      role: input.role,
-      department_id: input.department_id ?? "",
-      invited_by: createdBy,
       // Read by the auth trigger: creates the profile as pending, owing a change.
       must_change_password: true,
     },
@@ -256,17 +271,7 @@ export async function createUserWithTempPassword(
   }
   if (!data.user) throw new ApiError(500, "The account was not created.");
 
-  // The auth trigger creates the profile from the metadata above; make sure
-  // role and department landed even if the row already existed.
-  await admin
-    .from("profiles")
-    .update({
-      full_name: input.full_name,
-      role: input.role,
-      department_id: input.department_id,
-      invited_by: createdBy,
-    })
-    .eq("id", data.user.id);
+  await assignProfile(data.user.id, input, createdBy);
 
   await stampTempPassword(data.user.id);
 
