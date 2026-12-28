@@ -616,7 +616,24 @@ the production settings, which live in the dashboard — do not run
 | `npm run build:next` | Plain `next build`, for a fast compile and typecheck |
 | `npm run typecheck` | `tsc --noEmit` |
 | `npm run lint` | ESLint |
+| `npm run test:smoke` | Starts the built Worker and checks that its pages open. Run `npm run build` first |
+| `npx supabase@3.8.0 test db` | Tests accounts and permissions on a local database (needs Docker, and `npx supabase@3.8.0 db start` first) |
 | `npm run bootstrap:admin -- <email> "<Name>"` | Invite or promote an administrator |
+
+---
+
+## Checks on pull requests
+
+`.github/workflows/checks.yml` runs three jobs on every pull request and on
+`main`. None of them has a secret or can reach production.
+
+| Job | What it proves |
+|---|---|
+| **Code** | A clean install, lint and types |
+| **Build** | The Worker builds *and* serves: `/login` opens, private pages ask to sign in, the API refuses strangers |
+| **Database** | Every migration replays on an empty database, a new account is a plain user, and plain users stay out of what is not theirs |
+
+Cloudflare still builds and deploys on its own; these do not replace that.
 
 ---
 
