@@ -1,0 +1,98 @@
+# Runs on every pull request, and on main after a merge.
+#
+# The repository is public, so anyone can open a pull request and have its code
+# run here. These jobs are therefore given nothing worth taking: no secrets, a
+# read-only token, and no way to reach production. Keep it that way — a job that
+# needs a secret belongs in a separate workflow, and never on
+# `pull_request_target`.
+name: Checks
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: checks-${{ github.event.pull_request.number || github.sha }}
+  cancel-in-progress: true
+
+defaults:
+  run:
+    shell: bash
+
+env:
+  NEXT_TELEMETRY_DISABLED: "1"
+  WRANGLER_SEND_METRICS: "false"
+  DO_NOT_TRACK: "1"
+
+jobs:
+  code:
+    name: Code
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      # Actions are pinned to a commit, because a tag can be moved.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - run: npm ci
+      - name: Lint
+        run: npm run lint
+      - name: Types
+        run: npm run typecheck
+
+  build:
+    name: Build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    env:
+      # Take the place of .env.production, so nothing here talks to production.
+      NEXT_PUBLIC_SUPABASE_URL: http://127.0.0.1:54321
+      NEXT_PUBLIC_SUPABASE_ANON_KEY: not-a-real-key
+      NEXT_PUBLIC_SITE_URL: http://127.0.0.1:8787
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - run: npm ci
+      - name: Build the Worker
+        run: npm run build
+      - name: Start it and open its pages
+        run: npm run test:smoke
+
+  database:
+    name: Database
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    env:
+      SUPABASE_CLI: supabase@3.8.0
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .nvmrc
+      - name: Replay every migration on an empty database
+        run: |
+          # The image registry limits how fast it can be used, so a refusal gets another go.
+          for attempt in 1 2 3; do
+            if npx --yes "$SUPABASE_CLI" db start; then exit 0; fi
+            npx --yes "$SUPABASE_CLI" stop --no-backup || true
+            echo "::warning::Attempt $attempt to start the database failed."
+            sleep $((attempt * 20))
+          done
+          exit 1
+      - name: Test accounts and access
+        run: npx --yes "$SUPABASE_CLI" test db
