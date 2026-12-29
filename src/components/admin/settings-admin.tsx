@@ -374,7 +374,7 @@ export function SettingsAdmin({
               type="url"
               value={functionsUrl}
               onChange={(e) => setFunctionsUrl(e.target.value)}
-              placeholder="https://alslqimadvhrriwdkgrm.functions.supabase.co"
+              placeholder={process.env.NEXT_PUBLIC_SUPABASE_URL?.replace(".supabase.co", ".functions.supabase.co")}
             />
             <Button
               variant="secondary"

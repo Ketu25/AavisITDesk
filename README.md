@@ -231,6 +231,24 @@ npx wrangler secret put SUPABASE_SERVICE_ROLE_KEY
 Without it the app still runs, but user provisioning is disabled and the People
 page says so.
 
+### Staging
+
+`aavisitdesk-staging` is a practice copy of the app: its own Worker and its own
+Supabase project (`nhvkqweekowspbldiycu`), built from the same migrations and
+holding made-up data only. It has no Teams webhook, so it alerts nobody.
+
+```bash
+npm run build:staging    # build with .env.staging
+npm run deploy:staging   # build and deploy
+npx wrangler secret put SUPABASE_SERVICE_ROLE_KEY --env staging
+```
+
+**Mind `--env staging`.** Without it, Wrangler acts on production. If the build
+and the target do not match, `scripts/check-target.mjs` stops the deploy.
+
+Its public values are in both `.env.staging` and `env.staging` in
+`wrangler.jsonc`. Change both together.
+
 ### Four things to change once the domain is live
 
 1. **Supabase → Authentication → URL Configuration** — set Site URL to the
@@ -613,6 +631,7 @@ the production settings, which live in the dashboard — do not run
 |---|---|
 | `npm run dev` | Development server on :3000 |
 | `npm run build` | Production build — the OpenNext bundle Cloudflare deploys |
+| `npm run build:staging` | The same bundle, built for staging |
 | `npm run build:next` | Plain `next build`, for a fast compile and typecheck |
 | `npm run typecheck` | `tsc --noEmit` |
 | `npm run lint` | ESLint |
