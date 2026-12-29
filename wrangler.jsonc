@@ -15,6 +15,11 @@
   // (node:crypto, for temporary-password generation) both need Node builtins.
   "compatibility_flags": ["nodejs_compat", "global_fetch_strictly_public"],
 
+  // Not a build: it stops a deploy when .open-next was built for staging.
+  "build": {
+    "command": "node scripts/check-target.mjs production"
+  },
+
   "assets": {
     "directory": ".open-next/assets",
     "binding": "ASSETS"
@@ -55,7 +60,35 @@
 
   // Explicit so wrangler stops warning that it is enabling them by default.
   "workers_dev": true,
-  "preview_urls": true
+  "preview_urls": true,
+
+  // The practice copy: `npm run deploy:staging`. Its own Worker, database and
+  // secret, so nothing done there reaches production. Bindings and vars are not
+  // inherited from the settings above, so each is repeated here.
+  "env": {
+    "staging": {
+      "name": "aavisitdesk-staging",
+      "build": {
+        "command": "node scripts/check-target.mjs staging"
+      },
+      "services": [
+        {
+          // Must equal this environment's own "name".
+          "binding": "WORKER_SELF_REFERENCE",
+          "service": "aavisitdesk-staging"
+        }
+      ],
+      "images": {
+        "binding": "IMAGES"
+      },
+      // The same values as .env.staging.
+      "vars": {
+        "NEXT_PUBLIC_SUPABASE_URL": "https://nhvkqweekowspbldiycu.supabase.co",
+        "NEXT_PUBLIC_SUPABASE_ANON_KEY": "sb_publishable_4hic0hdIjrg_5_c-vStJxw_QqK2L1iz",
+        "NEXT_PUBLIC_SITE_URL": "https://aavisitdesk-staging.ketupatel2599.workers.dev"
+      }
+    }
+  }
 
   // No R2 incremental cache binding on purpose. Every route in this app is
   // server-rendered on demand (the root layout reads the theme cookie, and

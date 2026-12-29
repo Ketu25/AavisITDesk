@@ -10,6 +10,7 @@
     "build": "rm -rf .next .open-next && NEXT_PUBLIC_BUILD_COMMIT=${WORKERS_CI_COMMIT_SHA:-${CF_PAGES_COMMIT_SHA:-local}} opennextjs-cloudflare build",
     "build:cf": "npm run build",
     "build:next": "next build",
+    "build:staging": "node scripts/build-staging.mjs",
     "start": "next start",
     "lint": "eslint",
     "bootstrap:admin": "node scripts/bootstrap-admin.mjs",
@@ -17,6 +18,7 @@
     "test:smoke": "node scripts/smoke-worker.mjs",
     "preview": "opennextjs-cloudflare build && opennextjs-cloudflare preview",
     "deploy": "opennextjs-cloudflare build && opennextjs-cloudflare deploy",
+    "deploy:staging": "npm run build:staging && opennextjs-cloudflare deploy --env staging",
     "cf-typegen": "wrangler types --env-interface CloudflareEnv cloudflare-env.d.ts"
   },
   "dependencies": {
