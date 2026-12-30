@@ -135,12 +135,19 @@ other version. Change both together.
 
 ### Cloudflare Workers Builds settings
 
-In the dashboard, under **your Worker → Settings → Build**:
+The repository is connected to both Workers. In the dashboard, under **the
+Worker → Settings → Build**:
 
-| Branch | Build command | Deploy command |
-|---|---|---|
-| Production | `npm run build` | `npx wrangler deploy` |
-| Non-production | `npm run build` | `npx wrangler versions upload` |
+| Worker | Branch | Build command | Deploy command |
+|---|---|---|---|
+| `aavisitdesk` | `main` | `npm run build` | `npx wrangler deploy` |
+| `aavisitdesk-staging` | `main` | `npm run build:staging` | `npx wrangler deploy --env staging` |
+| `aavisitdesk-staging` | every other branch | `npm run build:staging` | `npx wrangler versions upload --env staging` |
+
+**Preview builds are off on `aavisitdesk`, and must stay off.** A preview made
+there uses the production database. Do not point its commands at staging either:
+Cloudflare forces the connected Worker's own name on whatever a build uploads,
+so a staging build would land on production.
 
 **`npm run build` is the OpenNext build, not `next build`.** That is deliberate.
 Cloudflare defaults the build command to `npm run build` and there are *two*

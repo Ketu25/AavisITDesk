@@ -60,7 +60,10 @@
 
   // Explicit so wrangler stops warning that it is enabling them by default.
   "workers_dev": true,
-  "preview_urls": true,
+  // Off, because every version of this Worker uses the production database, and
+  // its preview address would stay open for good. Branches are previewed on
+  // staging instead.
+  "preview_urls": false,
 
   // The practice copy: `npm run deploy:staging`. Its own Worker, database and
   // secret, so nothing done there reaches production. Bindings and vars are not
@@ -68,6 +71,7 @@
   "env": {
     "staging": {
       "name": "aavisitdesk-staging",
+      "preview_urls": true,
       "build": {
         "command": "node scripts/check-target.mjs staging"
       },
