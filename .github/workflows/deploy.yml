@@ -1,9 +1,14 @@
-# Runs after every merge to main. For now it only looks after staging:
-# Cloudflare still builds and deploys both sites on its own.
+# After every merge to main: brings the staging database up to date and checks
+# the staging site. Started by hand, it goes on to rehearse a production deploy,
+# which shows what would change and changes nothing. Cloudflare still builds and
+# deploys both sites on its own.
 #
-# The staging database password is in the `staging` environment, which only
-# main can use. It opens made-up data and nothing else. Keep anything that
-# reaches production out of this environment: nobody approves these jobs.
+# Two environments hold the secrets, and only main can use either:
+#   staging     the staging database password. Nobody approves its jobs, so
+#               nothing in it may reach production.
+#   production  waits for approval before a job gets its secrets. The Cloudflare
+#               token is here because it can change every Worker in the account.
+# A step that is given a secret never installs or builds anything.
 name: Deploy
 
 on:
@@ -13,11 +18,6 @@ on:
 
 permissions:
   contents: read
-
-# One at a time, and never stopped halfway through a migration.
-concurrency:
-  group: deploy
-  cancel-in-progress: false
 
 defaults:
   run:
@@ -30,6 +30,10 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     environment: staging
+    # One at a time, and never stopped halfway through a migration.
+    concurrency:
+      group: staging-database
+      cancel-in-progress: false
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -69,3 +73,101 @@ jobs:
           node-version-file: .nvmrc
       - name: Wait for this commit, then check its pages
         run: node scripts/check-site.mjs staging "$GITHUB_SHA"
+
+  production-build:
+    name: Production build
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    env:
+      NEXT_TELEMETRY_DISABLED: "1"
+      WRANGLER_SEND_METRICS: "false"
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      # Shown on the run's page, to read before approving.
+      - name: List what would change
+        run: |
+          live=$(curl -fsS --retry 3 https://aavisitdesk.ketupatel2599.workers.dev/login | sed -nE 's/.*name="x-build-commit" content="([0-9a-f]{40})".*/\1/p' | head -1)
+          {
+            echo "## Production now, and after this"
+            if [ -z "$live" ] || ! git merge-base --is-ancestor "$live" "$GITHUB_SHA"; then
+              echo "Live commit: \`${live:-unknown}\`, which is not an earlier commit of main. Check before approving."
+            elif [ "$live" = "$GITHUB_SHA" ]; then
+              echo "Production already runs this commit, \`${GITHUB_SHA:0:7}\`."
+            else
+              echo "From \`${live:0:7}\` to \`${GITHUB_SHA:0:7}\`:"
+              echo
+              git log --format='- %h %s' "$live..$GITHUB_SHA"
+              echo
+              echo "Migrations added or changed:"
+              echo
+              git diff --name-only "$live" "$GITHUB_SHA" -- supabase/migrations | sed 's/^/- /' | grep . || echo "- none"
+            fi
+          } >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - run: npm ci
+      - name: Build the Worker
+        run: WORKERS_CI_COMMIT_SHA="$GITHUB_SHA" npm run build
+      - name: Start it and open its pages
+        run: npm run test:smoke
+      # Anyone can download this. It holds the public code and nothing else.
+      - name: Pack it
+        run: tar -czf open-next.tgz .open-next
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: production-worker
+          path: open-next.tgz
+          retention-days: 7
+          if-no-files-found: error
+
+  production-rehearsal:
+    name: Production rehearsal
+    needs: [staging-site, production-build]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    environment: production
+    concurrency:
+      group: production
+      cancel-in-progress: false
+    env:
+      WRANGLER_SEND_METRICS: "false"
+      WRANGLER_HIDE_BANNER: "true"
+      DO_NOT_TRACK: "1"
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .nvmrc
+      - name: Install the tools
+        run: |
+          npm ci --ignore-scripts
+          npm install --global --ignore-scripts supabase@3.8.0
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: production-worker
+      - name: Unpack the Worker
+        run: tar -xzf open-next.tgz
+      - name: Show the migrations it would apply
+        env:
+          PGPASSWORD: ${{ secrets.PRODUCTION_DB_PASSWORD }}
+          DATABASE: postgresql://postgres.alslqimadvhrriwdkgrm@aws-0-us-east-1.pooler.supabase.com:5432/postgres?sslmode=require
+        run: |
+          [ -n "$PGPASSWORD" ] || { echo "::error::PRODUCTION_DB_PASSWORD is not set in the production environment."; exit 1; }
+          supabase db push --dry-run --skip-vault --remote="$DATABASE"
+      - name: Show the version that is live, to go back to
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: 8f0701127c50188c176fd622526e65d5
+        run: |
+          [ -n "$CLOUDFLARE_API_TOKEN" ] || { echo "::error::CLOUDFLARE_API_TOKEN is not set in the production environment."; exit 1; }
+          npx --no-install wrangler deployments status --env=""
+      - name: Pack the Worker as a deploy would, without sending it
+        run: npx --no-install wrangler deploy --dry-run --env=""

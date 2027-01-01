@@ -676,10 +676,20 @@ Cloudflare still builds and deploys on its own; these do not replace that.
 
 `.github/workflows/deploy.yml` applies new migrations to the staging database,
 waits for Cloudflare to put the same commit on the staging site, and checks its
-pages. To run it again: **Actions → Deploy → Run workflow**.
+pages.
 
-Production is not part of it yet: Cloudflare deploys it on every merge, and its
-migrations are applied by hand.
+Started by hand (**Actions → Deploy → Run workflow**), it does that and then
+rehearses a production deploy: it lists what would change, waits for approval,
+then shows the migrations it would apply and the version that is live. It
+changes nothing in production. For now Cloudflare still deploys production on
+every merge, and its migrations are applied by hand.
+
+The secrets are in two GitHub environments, limited to `main`:
+
+| Environment | Secret | Approval |
+|---|---|---|
+| `staging` | `STAGING_DB_PASSWORD` | none |
+| `production` | `PRODUCTION_DB_PASSWORD`, `CLOUDFLARE_API_TOKEN` | required |
 
 ---
 
