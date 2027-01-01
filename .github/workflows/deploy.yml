@@ -1,7 +1,8 @@
 # After every merge to main: brings the staging database up to date and checks
-# the staging site. Started by hand, it goes on to back up the production database
-# and rehearse a deploy, which shows what would change and changes nothing.
-# Cloudflare still builds and deploys both sites on its own.
+# the staging site. Started by hand, it goes on to deploy production once that is
+# approved: backup, migrations, Worker, then a check of the live site. It stops at
+# the first step that fails. Cloudflare still builds and deploys both sites on its
+# own, so do not merge while a production deploy is running.
 #
 # Two environments hold the secrets, and only main can use either:
 #   staging     the staging database password. Nobody approves its jobs, so
@@ -92,7 +93,7 @@ jobs:
       # Shown on the run's page, to read before approving.
       - name: List what would change
         run: |
-          live=$(curl -fsS --retry 3 https://aavisitdesk.ketupatel2599.workers.dev/login | sed -nE 's/.*name="x-build-commit" content="([0-9a-f]{40})".*/\1/p' | head -1)
+          live=$(scripts/live-commit.sh)
           {
             echo "## Production now, and after this"
             if [ -z "$live" ] || ! git merge-base --is-ancestor "$live" "$GITHUB_SHA"; then
@@ -128,12 +129,13 @@ jobs:
           retention-days: 7
           if-no-files-found: error
 
-  production-rehearsal:
-    name: Production rehearsal
+  production:
+    name: Production
     needs: [staging-site, production-build]
     runs-on: ubuntu-24.04
-    timeout-minutes: 15
+    timeout-minutes: 30
     environment: production
+    # One at a time, and never stopped halfway.
     concurrency:
       group: production
       cancel-in-progress: false
@@ -141,10 +143,22 @@ jobs:
       WRANGLER_SEND_METRICS: "false"
       WRANGLER_HIDE_BANNER: "true"
       DO_NOT_TRACK: "1"
+      CLOUDFLARE_ACCOUNT_ID: 8f0701127c50188c176fd622526e65d5
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+          fetch-depth: 0
+      # A run can wait days for approval, and a newer one may have gone first.
+      - name: Refuse to go back to an older version
+        run: |
+          live=$(scripts/live-commit.sh)
+          if [ -z "$live" ]; then
+            echo "::warning::Production does not say which commit it runs. Going on, since this may be the fix."
+          elif ! git merge-base --is-ancestor "$live" "$GITHUB_SHA"; then
+            echo "::error::Production runs ${live:0:7}, which is not part of ${GITHUB_SHA:0:7}. Start a new run from main instead."
+            exit 1
+          fi
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version-file: .nvmrc
@@ -162,6 +176,15 @@ jobs:
           name: production-worker
       - name: Unpack the Worker
         run: tar -xzf open-next.tgz
+      - name: Note the version to go back to
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+        run: |
+          [ -n "$CLOUDFLARE_API_TOKEN" ] || { echo "::error::CLOUDFLARE_API_TOKEN is not set in the production environment."; exit 1; }
+          # Only the version: the full answer names whoever deployed it.
+          previous=$(npx --no-install wrangler deployments status --env="" --json | jq -er '.versions | max_by(.percentage) | .version_id')
+          echo "PREVIOUS_VERSION=$previous" >> "$GITHUB_ENV"
+          echo "Live before this deploy: \`$previous\`" | tee -a "$GITHUB_STEP_SUMMARY"
       - name: Back up the database and encrypt it
         env:
           PGPASSWORD: ${{ secrets.PRODUCTION_DB_PASSWORD }}
@@ -178,20 +201,35 @@ jobs:
           R2_ENDPOINT: https://8f0701127c50188c176fd622526e65d5.r2.cloudflarestorage.com
           R2_BUCKET: aavisitdesk-backups
         run: scripts/backup-database.sh upload "$BACKUP_FILE"
-      - name: Show the migrations it would apply
+      - name: Apply new migrations
         env:
           PGPASSWORD: ${{ secrets.PRODUCTION_DB_PASSWORD }}
           DATABASE: postgresql://postgres.alslqimadvhrriwdkgrm@aws-0-us-east-1.pooler.supabase.com:5432/postgres?sslmode=require
         run: |
           [ -n "$PGPASSWORD" ] || { echo "::error::PRODUCTION_DB_PASSWORD is not set in the production environment."; exit 1; }
-          supabase db push --dry-run --skip-vault --remote="$DATABASE"
-      - name: Show the version that is live, to go back to
+          supabase db push --yes --skip-vault --remote="$DATABASE"
+      - name: Deploy the Worker
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
-          CLOUDFLARE_ACCOUNT_ID: 8f0701127c50188c176fd622526e65d5
         run: |
-          [ -n "$CLOUDFLARE_API_TOKEN" ] || { echo "::error::CLOUDFLARE_API_TOKEN is not set in the production environment."; exit 1; }
-          # Only the version: the full answer names whoever deployed it.
-          npx --no-install wrangler deployments status --env="" --json | jq -er '.versions[] | "\(.percentage)%  \(.version_id)"'
-      - name: Pack the Worker as a deploy would, without sending it
-        run: npx --no-install wrangler deploy --dry-run --env=""
+          echo "WORKER_TOUCHED=yes" >> "$GITHUB_ENV"
+          npx --no-install wrangler deploy --env=""
+      - name: Check the live site
+        env:
+          SITE_WAIT_MS: "180000"
+        run: node scripts/check-site.mjs production "$GITHUB_SHA"
+      - name: Say how to go back
+        if: failure()
+        run: |
+          {
+            echo "## This deploy did not finish"
+            if [ -n "${WORKER_TOUCHED:-}" ]; then
+              echo "The new site may be live. To put the previous one back:"
+              echo
+              echo "    npx wrangler rollback $PREVIOUS_VERSION --env=\"\""
+              echo
+              echo "That does not undo migrations."
+            else
+              echo "It stopped before the site was changed. If it stopped at the migrations, those before the failed one have been applied."
+            fi
+          } >> "$GITHUB_STEP_SUMMARY"
