@@ -1,0 +1,71 @@
+# Runs after every merge to main. For now it only looks after staging:
+# Cloudflare still builds and deploys both sites on its own.
+#
+# The staging database password is in the `staging` environment, which only
+# main can use. It opens made-up data and nothing else. Keep anything that
+# reaches production out of this environment: nobody approves these jobs.
+name: Deploy
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# One at a time, and never stopped halfway through a migration.
+concurrency:
+  group: deploy
+  cancel-in-progress: false
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  staging-database:
+    name: Staging database
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    environment: staging
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .nvmrc
+      # Before the step that has the password, so no install script can read it.
+      - name: Install the Supabase CLI
+        run: npm install --global supabase@3.8.0
+      - name: Apply new migrations
+        env:
+          PGPASSWORD: ${{ secrets.STAGING_DB_PASSWORD }}
+          DATABASE: postgresql://postgres.nhvkqweekowspbldiycu@aws-2-us-east-1.pooler.supabase.com:5432/postgres?sslmode=require
+          DO_NOT_TRACK: "1"
+        run: |
+          if [ -z "$PGPASSWORD" ]; then
+            echo "::error::STAGING_DB_PASSWORD is not set in the staging environment."
+            exit 1
+          fi
+          if ! supabase db push --yes --skip-vault --remote="$DATABASE"; then
+            echo "::error::Staging's migrations failed. If it could not connect, staging may be paused: free projects stop after a week without use. Restore it in the Supabase dashboard, then run this again."
+            exit 1
+          fi
+
+  staging-site:
+    name: Staging site
+    needs: staging-database
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .nvmrc
+      - name: Wait for this commit, then check its pages
+        run: node scripts/check-site.mjs staging "$GITHUB_SHA"

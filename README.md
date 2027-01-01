@@ -653,6 +653,7 @@ the production settings, which live in the dashboard — do not run
 | `npm run typecheck` | `tsc --noEmit` |
 | `npm run lint` | ESLint |
 | `npm run test:smoke` | Starts the built Worker and checks that its pages open. Run `npm run build` first |
+| `node scripts/check-site.mjs staging <commit>` | Waits for a deployed site to run that commit, then checks its pages. Also takes `production` |
 | `npx supabase@3.8.0 test db` | Tests accounts and permissions on a local database (needs Docker, and `npx supabase@3.8.0 db start` first) |
 | `npm run bootstrap:admin -- <email> "<Name>"` | Invite or promote an administrator |
 
@@ -670,6 +671,15 @@ the production settings, which live in the dashboard — do not run
 | **Database** | Every migration replays on an empty database, a new account is a plain user, and plain users stay out of what is not theirs |
 
 Cloudflare still builds and deploys on its own; these do not replace that.
+
+## After a merge
+
+`.github/workflows/deploy.yml` applies new migrations to the staging database,
+waits for Cloudflare to put the same commit on the staging site, and checks its
+pages. To run it again: **Actions → Deploy → Run workflow**.
+
+Production is not part of it yet: Cloudflare deploys it on every merge, and its
+migrations are applied by hand.
 
 ---
 
