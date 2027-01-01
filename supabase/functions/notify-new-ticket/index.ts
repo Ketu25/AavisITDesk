@@ -155,6 +155,16 @@ async function sendEmail(to: string, subject: string, body: string) {
   }
 }
 
+/**
+ * The key that gets past Row Level Security. SUPABASE_SERVICE_ROLE_KEY always
+ * holds the old kind, which Supabase is retiring, so it is only the fallback
+ * for a project that has no new key yet.
+ */
+function secretKey(): string {
+  const keys = JSON.parse(Deno.env.get("SUPABASE_SECRET_KEYS") || "{}");
+  return keys.default ?? Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
+}
+
 Deno.serve(async (request: Request) => {
   if (request.method !== "POST") {
     return new Response("Method not allowed", { status: 405 });
@@ -162,7 +172,7 @@ Deno.serve(async (request: Request) => {
 
   const supabase = createClient(
     Deno.env.get("SUPABASE_URL")!,
-    Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!,
+    secretKey(),
     { auth: { persistSession: false } },
   );
 
