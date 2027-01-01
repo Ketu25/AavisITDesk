@@ -12,15 +12,10 @@
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
-
-/** Supabase project refs. */
-const PROJECTS = {
-  production: "alslqimadvhrriwdkgrm",
-  staging: "nhvkqweekowspbldiycu",
-};
+import { TARGETS } from "./targets.mjs";
 
 const target = process.argv[2];
-if (!Object.hasOwn(PROJECTS, target)) {
+if (!Object.hasOwn(TARGETS, target)) {
   console.error("Say which environment to check: production or staging.");
   process.exit(1);
 }
@@ -38,8 +33,8 @@ for (const entry of readdirSync(".open-next", { recursive: true, withFileTypes: 
   if (!entry.isFile() || !/\.(m?js|html|json)$/.test(entry.name)) continue;
   const file = join(entry.parentPath, entry.name);
   const text = readFileSync(file, "utf8");
-  for (const [name, ref] of Object.entries(PROJECTS)) {
-    if (!found.has(name) && text.includes(ref)) found.set(name, file);
+  for (const [name, { project }] of Object.entries(TARGETS)) {
+    if (!found.has(name) && text.includes(project)) found.set(name, file);
   }
 }
 
