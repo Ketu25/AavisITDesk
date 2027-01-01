@@ -679,11 +679,25 @@ waits for Cloudflare to put the same commit on the staging site, and checks its
 pages.
 
 Started by hand (**Actions → Deploy → Run workflow**), it does that and then
-rehearses a production deploy: it lists what would change, waits for approval,
-stores an encrypted backup of the production database, then shows the
-migrations it would apply and the version that is live. It changes nothing in
-production. For now Cloudflare still deploys production on
-every merge, and its migrations are applied by hand.
+deploys production. It lists what would change and waits for approval. Then, in
+order, stopping at the first failure:
+
+1. refuses to replace a newer version with an older one
+2. notes the version that is live, to go back to
+3. stores an encrypted backup of the database
+4. applies new migrations
+5. deploys the Worker
+6. checks the live site
+
+Migrations run first, so each must also work with the version of the site that
+is already live. Going back to the previous version does not undo them:
+
+```bash
+npx wrangler rollback <version> --env=""
+```
+
+For now Cloudflare also deploys production on every merge, so do not merge while
+a production deploy is running.
 
 The secrets are in two GitHub environments, limited to `main`:
 
