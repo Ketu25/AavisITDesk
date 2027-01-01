@@ -680,8 +680,9 @@ pages.
 
 Started by hand (**Actions → Deploy → Run workflow**), it does that and then
 rehearses a production deploy: it lists what would change, waits for approval,
-then shows the migrations it would apply and the version that is live. It
-changes nothing in production. For now Cloudflare still deploys production on
+stores an encrypted backup of the production database, then shows the
+migrations it would apply and the version that is live. It changes nothing in
+production. For now Cloudflare still deploys production on
 every merge, and its migrations are applied by hand.
 
 The secrets are in two GitHub environments, limited to `main`:
@@ -689,7 +690,17 @@ The secrets are in two GitHub environments, limited to `main`:
 | Environment | Secret | Approval |
 |---|---|---|
 | `staging` | `STAGING_DB_PASSWORD` | none |
-| `production` | `PRODUCTION_DB_PASSWORD`, `CLOUDFLARE_API_TOKEN` | required |
+| `production` | `PRODUCTION_DB_PASSWORD`, `CLOUDFLARE_API_TOKEN`, `BACKUP_ACCESS_KEY_ID`, `BACKUP_SECRET_ACCESS_KEY` | required |
+
+Backups go to the private R2 bucket `aavisitdesk-backups`, encrypted with
+[age](https://age-encryption.org) to the public key in
+`scripts/backup-recipient.txt`. The private key is not in GitHub or Cloudflare:
+without it no backup can be opened. Uploaded screenshots are not included. To
+open one:
+
+```bash
+age --decrypt --identity <private key file> --output db.dump <backup>.dump.age
+```
 
 ---
 
