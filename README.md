@@ -140,12 +140,12 @@ Worker → Settings → Build**:
 
 | Worker | Branch | Build command | Deploy command |
 |---|---|---|---|
-| `aavisitdesk` | `main` | `npm run build` | `npx wrangler deploy` |
+| `aavisitdesk` | none: builds are disabled | | GitHub deploys it, once approved |
 | `aavisitdesk-staging` | `main` | `npm run build:staging` | `npx wrangler deploy --env staging` |
 | `aavisitdesk-staging` | every other branch | `npm run build:staging` | `npx wrangler preview --env staging` |
 
-**Preview builds are off on `aavisitdesk`, and must stay off.** A preview made
-there uses the production database. Do not point its commands at staging either:
+**Builds are disabled on `aavisitdesk`, and must stay off.** A merge would go live
+without approval, and a preview made there uses the production database. Do not point its commands at staging either:
 Cloudflare forces the connected Worker's own name on whatever a build uploads,
 so a staging build would land on production.
 
@@ -670,17 +670,19 @@ the production settings, which live in the dashboard — do not run
 | **Build** | The Worker builds *and* serves: `/login` opens, private pages ask to sign in, the API refuses strangers |
 | **Database** | Every migration replays on an empty database, a new account is a plain user, and plain users stay out of what is not theirs |
 
-Cloudflare still builds and deploys on its own; these do not replace that.
+Cloudflare builds the staging site and a preview of each branch on its own.
 
 ## After a merge
 
 `.github/workflows/deploy.yml` applies new migrations to the staging database,
 waits for Cloudflare to put the same commit on the staging site, and checks its
-pages.
+pages. It then lists what would change in production and waits for approval:
+**Actions → Deploy → the run → Review deployments**. Until someone approves,
+production stays as it is. A newer merge replaces a request nobody answered, and
+includes its changes. A request expires after 30 days; start a new run with **Run
+workflow**.
 
-Started by hand (**Actions → Deploy → Run workflow**), it does that and then
-deploys production. It lists what would change and waits for approval. Then, in
-order, stopping at the first failure:
+Once approved it goes in order, stopping at the first failure:
 
 1. refuses to replace a newer version with an older one
 2. notes the version that is live, to go back to
@@ -696,8 +698,9 @@ is already live. Going back to the previous version does not undo them:
 npx wrangler rollback <version> --env=""
 ```
 
-For now Cloudflare also deploys production on every merge, so do not merge while
-a production deploy is running.
+If GitHub cannot deploy, switch builds back on for `aavisitdesk` in Cloudflare
+(build `npm run build`, deploy `npx wrangler deploy`). Migrations then have to be
+applied by hand, and merges go live unapproved.
 
 The secrets are in two GitHub environments, limited to `main`:
 

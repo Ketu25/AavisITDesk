@@ -1,8 +1,9 @@
-# After every merge to main: brings the staging database up to date and checks
-# the staging site. Started by hand, it goes on to deploy production once that is
-# approved: backup, migrations, Worker, then a check of the live site. It stops at
-# the first step that fails. Cloudflare still builds and deploys both sites on its
-# own, so do not merge while a production deploy is running.
+# After every merge to main: brings the staging database up to date, checks the
+# staging site, then deploys production once that is approved: backup, migrations,
+# Worker, then a check of the live site. It stops at the first step that fails.
+#
+# Cloudflare builds staging and the previews. Its builds of production are switched
+# off in the dashboard, and must stay off, or a merge would go live unapproved.
 #
 # Two environments hold the secrets, and only main can use either:
 #   staging     the staging database password. Nobody approves its jobs, so
@@ -79,7 +80,7 @@ jobs:
 
   production-build:
     name: Production build
-    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'
+    if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     env:
@@ -129,9 +130,34 @@ jobs:
           retention-days: 7
           if-no-files-found: error
 
+  # A run waiting for approval holds up every later one. So once a newer version
+  # is ready, older runs that nobody approved are cancelled: one request at a time.
+  # A deploy that was approved is not "waiting", and is left to finish. Should it be
+  # approved at this very moment, it is still installing its tools when it stops.
+  replace-waiting:
+    name: Replace older requests
+    needs: [staging-site, production-build]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    # Runs nothing from the repository, as this token can cancel runs.
+    permissions:
+      actions: write
+    steps:
+      - name: Cancel older runs that wait for approval
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh api "repos/$GITHUB_REPOSITORY/actions/workflows/deploy.yml/runs?status=waiting&per_page=100" \
+            --jq ".workflow_runs[] | select(.run_number < $GITHUB_RUN_NUMBER) | .id" > older
+          while read -r run; do
+            echo "Cancelling run $run, which this one replaces."
+            gh api --method POST "repos/$GITHUB_REPOSITORY/actions/runs/$run/cancel" --silent ||
+              echo "::warning::Could not cancel run $run. Reject it by hand if this one does not ask for approval."
+          done < older
+
   production:
     name: Production
-    needs: [staging-site, production-build]
+    needs: [staging-site, production-build, replace-waiting]
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     environment: production
