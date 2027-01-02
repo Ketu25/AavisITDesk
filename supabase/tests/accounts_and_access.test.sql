@@ -4,7 +4,7 @@ begin;
 create extension if not exists pgtap with schema extensions;
 set local search_path = public, extensions;
 
-select plan(17);
+select plan(20);
 
 -- ===== every table and function =============================================
 
@@ -31,6 +31,28 @@ select is_empty(
       where p.pronamespace = 'public'::regnamespace and p.prosecdef
         and not coalesce(p.proconfig::text like '%search_path=%', false) $$,
   'every security definer function pins its search_path');
+
+-- ===== the nightly backup's login ============================================
+
+select is_empty(
+  $$ select c.oid::regclass::text from pg_class c
+      where c.relnamespace in ('public'::regnamespace, 'private'::regnamespace, 'auth'::regnamespace,
+                               'storage'::regnamespace, 'supabase_migrations'::regnamespace)
+        and c.relkind in ('r', 'p') and not has_table_privilege('backup_reader', c.oid, 'select') $$,
+  'the backup can read every table it has to hold');
+
+select is_empty(
+  $$ select c.oid::regclass::text from pg_class c
+      where c.relnamespace in ('public'::regnamespace, 'private'::regnamespace, 'auth'::regnamespace,
+                               'storage'::regnamespace, 'supabase_migrations'::regnamespace)
+        and c.relkind in ('r', 'p')
+        and has_table_privilege('backup_reader', c.oid, 'insert, update, delete, truncate') $$,
+  'and can change none of them');
+
+select is_empty(
+  $$ select rolname from pg_roles
+      where rolname = 'backup_reader' and (rolsuper or rolcreaterole or rolcreatedb) $$,
+  'and cannot give itself more');
 
 -- ===== new accounts =========================================================
 

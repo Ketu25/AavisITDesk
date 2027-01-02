@@ -1,0 +1,75 @@
+# Backs up the production database every night, encrypted, to the private bucket
+# aavisitdesk-backups. Nobody approves it, so its environment holds as little as
+# possible: a login that can read but not change (see the backup_reader
+# migration) and the key to that one bucket.
+#
+# Anyone can read these logs. Print no names, addresses or data.
+name: Nightly backup
+
+on:
+  schedule:
+    # 07:17 UTC: night in New Jersey, and off the hour, when GitHub is less busy.
+    - cron: "17 7 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: nightly-backup
+  cancel-in-progress: false
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  backup:
+    name: Back up production
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    environment: backups
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Install the tools
+        run: scripts/install-backup-tools.sh
+      - name: Back up the database and encrypt it
+        env:
+          PGPASSWORD: ${{ secrets.BACKUP_DB_PASSWORD }}
+          DB_HOST: aws-0-us-east-1.pooler.supabase.com
+          DB_USER: backup_reader.alslqimadvhrriwdkgrm
+        run: |
+          file="$RUNNER_TEMP/nightly-$(date -u +%Y-%m-%d-%H%M%S).dump.age"
+          scripts/backup-database.sh dump "$file"
+          echo "BACKUP_FILE=$file" >> "$GITHUB_ENV"
+      - name: Store the backup
+        env:
+          AWS_ACCESS_KEY_ID: ${{ secrets.BACKUP_ACCESS_KEY_ID }}
+          AWS_SECRET_ACCESS_KEY: ${{ secrets.BACKUP_SECRET_ACCESS_KEY }}
+          R2_ENDPOINT: https://8f0701127c50188c176fd622526e65d5.r2.cloudflarestorage.com
+          R2_BUCKET: aavisitdesk-backups
+        run: scripts/backup-database.sh upload "$BACKUP_FILE"
+
+  report:
+    name: Say if it failed
+    needs: backup
+    if: always() && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      issues: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Open or close the alert
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ALERT_USER: Ketu25
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+          RESULT: ${{ needs.backup.result }}
+        run: scripts/report-alert.sh backup "$RESULT"
