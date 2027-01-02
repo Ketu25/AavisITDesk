@@ -1,12 +1,14 @@
-# Checks the live site about every 15 minutes, and opens an issue if it is down.
-# GitHub may start it late, and stops it after 60 days without activity in the
-# repository: switch it back on under Actions → Monitor.
+# Checks the live site every 5 minutes, and opens an issue if it is down.
+#
+# A small Cloudflare Worker starts it (see monitor/), because GitHub's own
+# schedule runs hours late. That schedule stays, as a second look and to notice
+# if the Worker has stopped. GitHub switches it off after 60 days without
+# activity in the repository: switch it back on under Actions → Monitor.
 name: Monitor
 
 on:
   schedule:
-    # Off the hour, when GitHub is less busy.
-    - cron: "7,22,37,52 * * * *"
+    - cron: "7,37 * * * *"
   workflow_dispatch:
     inputs:
       test_alert:
@@ -15,6 +17,7 @@ on:
         default: false
 
 permissions:
+  actions: read
   contents: read
   issues: write
 
@@ -55,3 +58,19 @@ jobs:
         run: |
           touch result.txt
           scripts/report-alert.sh outage "$RESULT" result.txt
+      # A run started by the Worker proves by itself that the Worker works.
+      - name: Check that the timer still runs
+        if: always() && !inputs.test_alert
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ALERT_USER: Ketu25
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          result=success
+          if [ "$GITHUB_EVENT_NAME" = schedule ]; then
+            last=$(gh run list --repo "$GITHUB_REPOSITORY" --workflow monitor.yml --event workflow_dispatch --limit 1 --json createdAt --jq '.[0].createdAt // "1970-01-01T00:00:00Z"')
+            quiet=$(( ($(date -u +%s) - $(date -u -d "$last" +%s)) / 60 ))
+            echo "The timer last started a check $quiet minutes ago."
+            [ "$quiet" -lt 60 ] || result=failure
+          fi
+          scripts/report-alert.sh timer "$result"

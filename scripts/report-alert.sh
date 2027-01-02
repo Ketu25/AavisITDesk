@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Turns the result of a scheduled check into one GitHub issue per problem.
 #
-#   report-alert.sh outage|backup <success|failure> [file with the check's output]
+#   report-alert.sh outage|backup|timer <success|failure> [file with the check's output]
 #
 # Opens an issue when something starts to fail, says nothing more while it keeps
 # failing, and closes it once it works. GitHub emails whoever it is assigned to.
@@ -32,7 +32,15 @@ case "$KIND" in
 2. Try again: **Actions → Nightly backup → Run workflow**.
 3. Until it works, approving a deploy also makes a backup."
     ;;
-  *) echo "Usage: report-alert.sh outage|backup success|failure [output]"; exit 1 ;;
+  timer)
+    title="The outage check has stopped running on time"
+    about="The Cloudflare timer no longer starts the outage check"
+    back="The outage check runs on time again."
+    happened="The timer that checks the desk every 5 minutes has been silent for over an hour. The desk may be fine, but an outage could go unnoticed for hours."
+    advice="1. Most likely its GitHub token has expired: make a new one and run \`npx wrangler secret put GITHUB_TOKEN --config monitor/wrangler.jsonc\`.
+2. Otherwise look in Cloudflare at the Worker **aavisitdesk-monitor**, under Observability."
+    ;;
+  *) echo "Usage: report-alert.sh outage|backup|timer success|failure [output]"; exit 1 ;;
 esac
 
 open=$(gh issue list --repo "$GITHUB_REPOSITORY" --label "$KIND" --state open --limit 1 --json number --jq '.[0].number // empty')

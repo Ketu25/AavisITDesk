@@ -1,0 +1,24 @@
+{
+  "$schema": "../node_modules/wrangler/config-schema.json",
+
+  // A Worker of its own, so that deploying the desk never touches it. It is not
+  // part of the Deploy workflow. After a change:
+  //   npx wrangler deploy --config monitor/wrangler.jsonc
+  "name": "aavisitdesk-monitor",
+  "main": "timer.mjs",
+  "compatibility_date": "2026-08-31",
+
+  // Nobody can visit it: it only wakes up on time.
+  "workers_dev": false,
+  "preview_urls": false,
+  "triggers": {
+    "crons": ["*/5 * * * *"]
+  },
+
+  "observability": {
+    "enabled": true
+  }
+
+  // GITHUB_TOKEN is a secret:
+  //   npx wrangler secret put GITHUB_TOKEN --config monitor/wrangler.jsonc
+}
