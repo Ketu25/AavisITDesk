@@ -8,10 +8,10 @@ import { Button } from "@/components/ui/button";
 import { Select } from "@/components/ui/field";
 import { Menu, type MenuItem } from "@/components/ui/menu";
 import { EmptyState } from "@/components/ui/states";
+import { TimeAgo } from "@/components/ui/time-ago";
 import { Icons } from "@/components/shell/icons";
 import { api } from "@/lib/api";
 import { ROLE_META, USER_STATUS_META } from "@/lib/constants";
-import { relativeTime } from "@/lib/format";
 import { USER_ROLES, type Profile } from "@/lib/database.types";
 import { transition } from "@/lib/motion";
 import { cn } from "@/lib/utils";
@@ -283,11 +283,11 @@ function StatusCell({ user, stale }: { user: Profile; stale: boolean }) {
 
 /** The one line that says where this account actually stands. */
 function ActivityCell({ user }: { user: Profile }) {
-  if (user.status === "disabled") return <>Disabled {relativeTime(user.disabled_at)}</>;
-  if (user.password_set_at) return <>Active since {relativeTime(user.activated_at)}</>;
+  if (user.status === "disabled") return <>Disabled <TimeAgo value={user.disabled_at} /></>;
+  if (user.password_set_at) return <>Active since <TimeAgo value={user.activated_at} /></>;
   return (
     <>
-      Invited {relativeTime(user.last_invite_sent_at ?? user.invited_at)}
+      Invited <TimeAgo value={user.last_invite_sent_at ?? user.invited_at} />
       <span className="text-ink-faint"> · no password yet</span>
     </>
   );

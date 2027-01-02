@@ -674,6 +674,9 @@ Cloudflare builds the staging site and a preview of each branch on its own.
 
 ## After a merge
 
+What to do when something goes wrong, and where every key lives, is in the
+[runbook](docs/RUNBOOK.md).
+
 `.github/workflows/deploy.yml` applies new migrations to the staging database,
 waits for Cloudflare to put the same commit on the staging site, and checks its
 pages. It then lists what would change in production and waits for approval:
@@ -737,12 +740,9 @@ issue is opened, as for an outage.
 Backups go to the private R2 bucket `aavisitdesk-backups`, encrypted with
 [age](https://age-encryption.org) to the public key in
 `scripts/backup-recipient.txt`. The private key is not in GitHub or Cloudflare:
-without it no backup can be opened. Uploaded screenshots are not included. To
-open one:
-
-```bash
-age --decrypt --identity <private key file> --output db.dump <backup>.dump.age
-```
+without it no backup can be opened. Uploaded screenshots are not included.
+The bucket refuses to change or delete a backup for 30 days, and removes it after
+a year. `scripts/check-backup.sh <name>` proves that one can be restored.
 
 ---
 
