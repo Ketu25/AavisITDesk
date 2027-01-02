@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { usePathname } from "next/navigation";
 import { createClient } from "@/lib/supabase/client";
+import { subscribeSignedIn } from "@/lib/supabase/live";
 import { useToast } from "@/components/ui/toast";
 import {
   describeNotice,
@@ -211,14 +212,14 @@ export function LiveNotices({ viewerId }: { viewerId: string }) {
             timer: setTimeout(() => void flush(event.ticket_id), BURST_MS),
           });
         },
-      )
-      .subscribe();
+      );
+    const unsubscribe = subscribeSignedIn(supabase, channel);
 
     return () => {
       disposed = true;
       bursts.forEach((burst) => clearTimeout(burst.timer));
       bursts.clear();
-      supabase.removeChannel(channel);
+      unsubscribe();
     };
   }, [viewerId, deliver]);
 
