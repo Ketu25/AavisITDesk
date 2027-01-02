@@ -256,9 +256,9 @@ jobs:
           {
             echo "## This deploy did not finish"
             if [ -n "${WORKER_TOUCHED:-}" ]; then
-              echo "The new site may be live. To put the previous one back:"
+              echo "The new site may be live. To put the previous one back, start **Actions → Roll back** with this version:"
               echo
-              echo "    npx wrangler rollback $PREVIOUS_VERSION --env=\"\""
+              echo "    $PREVIOUS_VERSION"
               echo
               echo "That does not undo migrations."
             else

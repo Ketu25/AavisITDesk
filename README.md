@@ -692,11 +692,18 @@ Once approved it goes in order, stopping at the first failure:
 6. checks the live site
 
 Migrations run first, so each must also work with the version of the site that
-is already live. Going back to the previous version does not undo them:
+is already live.
 
-```bash
-npx wrangler rollback <version> --env=""
-```
+**To go back to an earlier version:** **Actions → Roll back → Run workflow**,
+then approve it like a deploy. Left empty, it takes the version that was live
+before the current one; otherwise paste one, which every deploy prints under
+"Live before this deploy". It checks the site afterwards. It does not undo
+migrations, and it does not change `main`, so fix or revert the problem there
+before approving the next deploy.
+
+Secrets belong to a version. Versions from before 2027-01-01 22:58 UTC hold a
+Supabase key that is switched off, so `scripts/roll-back.sh` refuses them. Move
+that date whenever a key is replaced.
 
 If GitHub cannot deploy, switch builds back on for `aavisitdesk` in Cloudflare
 (build `npm run build`, deploy `npx wrangler deploy`). Migrations then have to be
