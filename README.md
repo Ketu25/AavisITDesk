@@ -709,6 +709,13 @@ If GitHub cannot deploy, switch builds back on for `aavisitdesk` in Cloudflare
 (build `npm run build`, deploy `npx wrangler deploy`). Migrations then have to be
 applied by hand, and merges go live unapproved.
 
+**If the site goes down:** `.github/workflows/monitor.yml` checks it and the
+database about every 15 minutes. It opens one issue, assigned to the owner, who
+GitHub then emails, and closes it when the desk answers again. To try it:
+**Actions → Monitor → Run workflow**, with the test box ticked, then once more
+without. GitHub switches scheduled checks off after 60 days without activity in
+the repository.
+
 The secrets are in two GitHub environments, limited to `main`:
 
 | Environment | Secret | Approval |

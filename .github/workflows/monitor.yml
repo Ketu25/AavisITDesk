@@ -1,0 +1,57 @@
+# Checks the live site about every 15 minutes, and opens an issue if it is down.
+# GitHub may start it late, and stops it after 60 days without activity in the
+# repository: switch it back on under Actions → Monitor.
+name: Monitor
+
+on:
+  schedule:
+    # Off the hour, when GitHub is less busy.
+    - cron: "7,22,37,52 * * * *"
+  workflow_dispatch:
+    inputs:
+      test_alert:
+        description: Pretend the site is down, to try out the alert. Run it again without this to close it.
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+  issues: write
+
+concurrency:
+  group: monitor
+  cancel-in-progress: false
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  production:
+    name: Production is up
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .nvmrc
+      - name: Check the site and the database
+        id: check
+        continue-on-error: true
+        env:
+          HEALTH_SITE_URL: ${{ inputs.test_alert && 'https://test-alert.invalid' || '' }}
+        run: node scripts/check-health.mjs production 2>&1 | tee result.txt
+      - name: Open or close the alert
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ALERT_USER: Ketu25
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+          TEST_RUN: ${{ inputs.test_alert && 'yes' || '' }}
+          RESULT: ${{ steps.check.outcome }}
+        run: |
+          touch result.txt
+          scripts/report-health.sh "$RESULT" result.txt
