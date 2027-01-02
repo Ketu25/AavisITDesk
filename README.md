@@ -710,11 +710,16 @@ If GitHub cannot deploy, switch builds back on for `aavisitdesk` in Cloudflare
 applied by hand, and merges go live unapproved.
 
 **If the site goes down:** `.github/workflows/monitor.yml` checks it and the
-database about every 15 minutes. It opens one issue, assigned to the owner, who
-GitHub then emails, and closes it when the desk answers again. To try it:
-**Actions → Monitor → Run workflow**, with the test box ticked, then once more
-without. GitHub switches scheduled checks off after 60 days without activity in
-the repository.
+database every 5 minutes. It opens one issue, assigned to the owner, whom GitHub
+then emails, and closes it when the desk answers again. To try it: **Actions →
+Monitor → Run workflow** with the test box ticked, then once more without.
+
+A Cloudflare Worker of its own, `aavisitdesk-monitor` (in `monitor/`), starts
+that workflow, because GitHub's schedule runs hours late. Its secret
+`GITHUB_TOKEN` is a fine-grained token for this repository with **Actions: read
+and write** only, and expires after a year at most. If the Worker falls silent,
+another issue says so. The Worker runs on Cloudflare, like the desk, so an outage
+of all of Cloudflare can delay the alert until GitHub's own schedule runs.
 
 The secrets are in three GitHub environments, limited to `main`:
 
