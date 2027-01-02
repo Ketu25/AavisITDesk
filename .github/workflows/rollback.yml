@@ -1,0 +1,51 @@
+# Puts an earlier version of production back: Actions → Roll back → Run workflow.
+# It waits for the same approval as a deploy, and never runs alongside one.
+# It changes the site only. Migrations are not undone.
+name: Roll back
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: Version to go back to. Leave empty for the one before the current one.
+        required: false
+        type: string
+
+permissions:
+  contents: read
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  production:
+    name: Roll production back
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    environment: production
+    # The same queue as the Deploy workflow.
+    concurrency:
+      group: production
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - name: Install the tools
+        run: npm ci --ignore-scripts
+      - name: Go back, then check the site
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: 8f0701127c50188c176fd622526e65d5
+          WRANGLER_SEND_METRICS: "false"
+          WRANGLER_HIDE_BANNER: "true"
+          VERSION: ${{ inputs.version }}
+        run: |
+          [ -n "$CLOUDFLARE_API_TOKEN" ] || { echo "::error::CLOUDFLARE_API_TOKEN is not set in the production environment."; exit 1; }
+          scripts/roll-back.sh production "$VERSION"
