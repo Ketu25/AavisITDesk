@@ -126,6 +126,7 @@ December 2027.**
 | `PRODUCTION_DB_PASSWORD` | GitHub environment `production`, password manager | Deploys fail |
 | `STAGING_DB_PASSWORD` | GitHub environment `staging`, password manager | Staging's database is not updated |
 | `SUPABASE_SERVICE_ROLE_KEY` | Cloudflare Workers `aavisitdesk` and `aavisitdesk-staging`, a different one in each | Adding people and auto-assign fail |
+| `aavisitdesk build token` | Cloudflare → the Worker `aavisitdesk-staging` → Settings → Builds. It does not expire | Staging and branch previews stop updating |
 | Backup private key | Password manager, and the owner's Mac | **No backup can ever be opened.** It cannot be made again |
 
 How to make a new one:
@@ -138,6 +139,11 @@ How to make a new one:
   Only this repository; Actions: Read and write. Then
   `npx wrangler secret put GITHUB_TOKEN --config monitor/wrangler.jsonc`.
 - **`BACKUP_DB_PASSWORD`**: run `scripts/set-backup-login.sh`. It makes and stores it.
+- **`aavisitdesk build token`**: Cloudflare → My Profile → API Tokens. Account: Workers
+  Scripts, Edit, and Account Settings, Read. User: Memberships and User Details, Read.
+  Cloudflare offers to make one by itself, but that one can also change the backups.
+  Select it in the Worker's **Builds** settings, on both the Production and the
+  Previews Base tab.
 - **Database passwords**: Supabase → Project Settings → Database, then update the
   GitHub secret.
 - **`SUPABASE_SERVICE_ROLE_KEY`**: Supabase → API keys → a new **secret** key. Then
