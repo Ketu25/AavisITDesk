@@ -716,12 +716,18 @@ GitHub then emails, and closes it when the desk answers again. To try it:
 without. GitHub switches scheduled checks off after 60 days without activity in
 the repository.
 
-The secrets are in two GitHub environments, limited to `main`:
+The secrets are in three GitHub environments, limited to `main`:
 
 | Environment | Secret | Approval |
 |---|---|---|
 | `staging` | `STAGING_DB_PASSWORD` | none |
+| `backups` | `BACKUP_DB_PASSWORD`, `BACKUP_ACCESS_KEY_ID`, `BACKUP_SECRET_ACCESS_KEY` | none |
 | `production` | `PRODUCTION_DB_PASSWORD`, `CLOUDFLARE_API_TOKEN`, `BACKUP_ACCESS_KEY_ID`, `BACKUP_SECRET_ACCESS_KEY` | required |
+
+A backup is made every night (`.github/workflows/backup.yml`) and before every
+production deploy. The nightly one runs without approval, so it signs in as
+`backup_reader`, which can read everything and change none of it. If it fails, an
+issue is opened, as for an outage.
 
 Backups go to the private R2 bucket `aavisitdesk-backups`, encrypted with
 [age](https://age-encryption.org) to the public key in

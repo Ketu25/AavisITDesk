@@ -54,4 +54,4 @@ jobs:
           RESULT: ${{ steps.check.outcome }}
         run: |
           touch result.txt
-          scripts/report-health.sh "$RESULT" result.txt
+          scripts/report-alert.sh outage "$RESULT" result.txt
